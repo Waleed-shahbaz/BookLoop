@@ -1,0 +1,43 @@
+.root {
+    -fx-font-family: "Segoe UI", sans-serif;
+    -fx-font-size: 14px;
+    -fx-background-color: #eef3f5;
+}
+.card {
+    -fx-background-color: white;
+    -fx-background-radius: 14;
+    -fx-padding: 26 30;
+}
+.brand {
+    -fx-text-fill: #267568;
+    -fx-font-weight: bold;
+}
+.heading {
+    -fx-font-size: 26px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #183147;
+}
+.button {
+    -fx-cursor: hand;
+}
+.primary {
+    -fx-background-color: #205e55;
+    -fx-text-fill: white;
+    -fx-font-weight: bold;
+    -fx-padding: 7 18;
+}
+.feedback {
+    -fx-text-fill: #245c56;
+    -fx-padding: 4 0 0 0;
+}
+.error {
+    -fx-text-fill: #a12825;
+}
+.section-heading {
+    -fx-font-size: 19px;
+    -fx-text-fill: #183147;
+    -fx-font-weight: bold;
+}
+.list-cell {
+    -fx-padding: 8 10;
+}
