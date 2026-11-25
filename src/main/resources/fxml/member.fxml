@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?import javafx.scene.control.Button?>
+<?import javafx.scene.control.ComboBox?>
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.control.ListView?>
+<?import javafx.scene.control.TextField?>
+<?import javafx.scene.layout.FlowPane?>
+<?import javafx.scene.layout.HBox?>
+<?import javafx.scene.layout.VBox?>
+
+<VBox xmlns:fx="http://javafx.com/fxml/1" fx:controller="com.bookloop.ui.MemberController" spacing="12">
+    <FlowPane hgap="7" vgap="7">
+        <Button text="University lobby" onAction="#openLobby"/>
+        <Button text="Public marketplace" onAction="#openPublic"/>
+        <Button text="My listings" onAction="#openMyListings"/>
+        <Button text="Create listing" onAction="#newListing" styleClass="primary"/>
+        <Button text="Wishlist" onAction="#openWishlist"/>
+        <Button text="Notifications" onAction="#openNotifications"/>
+    </FlowPane>
+    <VBox fx:id="bookPane" spacing="8">
+        <Label fx:id="marketTitle" styleClass="section-heading"/>
+        <FlowPane fx:id="filters" hgap="6" vgap="6">
+            <TextField fx:id="keyword" promptText="Title or author" accessibleText="Title or author filter" prefColumnCount="15" onAction="#search"/>
+            <TextField fx:id="city" promptText="City" accessibleText="City filter" prefColumnCount="9"/>
+            <TextField fx:id="area" promptText="Area" accessibleText="Area filter" prefColumnCount="9"/>
+            <TextField fx:id="category" promptText="Category" accessibleText="Category filter" prefColumnCount="10"/>
+            <ComboBox fx:id="conditionFilter" promptText="Any condition" accessibleText="Condition filter"/>
+            <TextField fx:id="minPoints" promptText="Min pts" accessibleText="Minimum points" prefColumnCount="5"/>
+            <TextField fx:id="maxPoints" promptText="Max pts" accessibleText="Maximum points" prefColumnCount="5"/>
+            <Button text="Search" onAction="#search" styleClass="primary"/>
+            <Button text="Clear filters" onAction="#clearFilters"/>
+        </FlowPane>
+        <Label fx:id="resultCount" wrapText="true"/>
+        <ListView fx:id="bookRows" prefHeight="248" accessibleText="Book listings"/>
+        <HBox spacing="8">
+            <Button text="View details" onAction="#viewDetails"/>
+            <HBox fx:id="ownerActions" spacing="8" managed="false" visible="false">
+                <Button text="Edit" onAction="#editListing"/>
+                <Button text="Delete" onAction="#deleteListing"/>
+            </HBox>
+        </HBox>
+    </VBox>
+    <VBox fx:id="formPane" spacing="10" managed="false" visible="false">
+        <Label fx:id="formTitle" styleClass="section-heading"/>
+        <TextField fx:id="bookTitle" promptText="Title" accessibleText="Book title"/>
+        <TextField fx:id="bookAuthor" promptText="Author" accessibleText="Book author"/>
+        <TextField fx:id="bookCategory" promptText="Category" accessibleText="Book category"/>
+        <HBox spacing="8">
+            <ComboBox fx:id="bookCondition" promptText="Condition" accessibleText="Book condition"/>
+            <ComboBox fx:id="bookVisibility" promptText="Visibility" accessibleText="Book visibility"/>
+        </HBox>
+        <HBox spacing="8">
+            <Button text="Save listing" onAction="#saveListing" styleClass="primary"/>
+            <Button text="Back to my listings" onAction="#openMyListings"/>
+        </HBox>
+    </VBox>
+    <VBox fx:id="wishlistPane" spacing="8" managed="false" visible="false">
+        <Label text="Wishlist" styleClass="section-heading"/>
+        <FlowPane hgap="6" vgap="6">
+            <TextField fx:id="wishTitle" promptText="Desired title" accessibleText="Desired title"/>
+            <TextField fx:id="wishCategory" promptText="Category (optional)" accessibleText="Optional wishlist category"/>
+            <Button text="Add title" onAction="#addWish" styleClass="primary"/>
+        </FlowPane>
+        <ListView fx:id="wishRows" prefHeight="248" accessibleText="Wishlist items">
+            <placeholder><Label text="Your wishlist is empty."/></placeholder>
+        </ListView>
+        <Button text="Remove selected" onAction="#removeWish"/>
+    </VBox>
+    <VBox fx:id="notificationPane" spacing="8" managed="false" visible="false">
+        <Label text="Notifications" styleClass="section-heading"/>
+        <ListView fx:id="notificationRows" prefHeight="275" accessibleText="Your notifications">
+            <placeholder><Label text="You have no notifications."/></placeholder>
+        </ListView>
+        <HBox spacing="8">
+            <Button text="Mark as read" onAction="#markRead"/>
+            <Button text="Refresh" onAction="#openNotifications"/>
+        </HBox>
+    </VBox>
+</VBox>

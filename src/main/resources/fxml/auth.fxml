@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.control.Button?>
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.control.PasswordField?>
+<?import javafx.scene.control.TextField?>
+<?import javafx.scene.layout.HBox?>
+<?import javafx.scene.layout.StackPane?>
+<?import javafx.scene.layout.VBox?>
+
+<StackPane xmlns:fx="http://javafx.com/fxml/1" stylesheets="@../css/auth.css">
+    <padding><Insets top="24" right="24" bottom="24" left="24"/></padding>
+    <VBox fx:id="card" maxWidth="430" maxHeight="-Infinity" spacing="12" styleClass="card">
+        <Label text="BookLoop" styleClass="brand"/>
+        <VBox fx:id="content">
+            <VBox fx:id="loginScreen" spacing="10">
+                <Label text="Sign in" styleClass="heading"/>
+                <TextField fx:id="loginEmail" promptText="Email" accessibleText="Email"/>
+                <PasswordField fx:id="loginPassword" promptText="Password" accessibleText="Password" onAction="#login"/>
+                <Button text="Sign in" onAction="#login" styleClass="primary"/>
+                <HBox spacing="10">
+                    <Button text="Create account" onAction="#openRegistration"/>
+                    <Button text="Continue verification" onAction="#openVerification"/>
+                </HBox>
+                <Label text="Enter your email and password to resume verification." wrapText="true"/>
+            </VBox>
+            <VBox fx:id="registrationScreen" visible="false" managed="false" spacing="8">
+                <Label text="Create a member account" styleClass="heading"/>
+                <TextField fx:id="registrationName" promptText="Name" accessibleText="Name"/>
+                <TextField fx:id="registrationEmail" promptText="University email" accessibleText="University email"/>
+                <PasswordField fx:id="registrationPassword" promptText="Password" accessibleText="Password"/>
+                <PasswordField fx:id="confirmation" promptText="Confirm password" accessibleText="Confirm password"/>
+                <TextField fx:id="registrationCity" promptText="City" accessibleText="City"/>
+                <TextField fx:id="registrationArea" promptText="Area" accessibleText="Area"/>
+                <HBox spacing="10">
+                    <Button text="Register" onAction="#register" styleClass="primary"/>
+                    <Button text="Back to sign in" onAction="#backToLogin"/>
+                </HBox>
+            </VBox>
+            <VBox fx:id="verificationScreen" visible="false" managed="false" spacing="10">
+                <Label text="Verify your email" styleClass="heading"/>
+                <Label fx:id="verificationAddress" wrapText="true"/>
+                <TextField fx:id="verificationCode" promptText="Six-digit code" accessibleText="Verification code" onAction="#verify"/>
+                <HBox spacing="10">
+                    <Button text="Verify" onAction="#verify" styleClass="primary"/>
+                    <Button text="Resend code" onAction="#resend"/>
+                    <Button text="Back to sign in" onAction="#backToLogin"/>
+                </HBox>
+            </VBox>
+            <VBox fx:id="memberScreen" visible="false" managed="false" spacing="10">
+                <Label text="Member dashboard" styleClass="heading"/>
+                <HBox spacing="8">
+                    <Label fx:id="memberName"/>
+                    <Label text="·"/>
+                    <Label fx:id="memberUniversity"/>
+                    <Label text="· Points"/>
+                    <Label fx:id="memberPoints"/>
+                    <Label text="· Trust"/>
+                    <Label fx:id="memberTrust"/>
+                    <Button text="Sign out" onAction="#logout"/>
+                </HBox>
+                <fx:include fx:id="memberTools" source="member.fxml"/>
+            </VBox>
+            <VBox fx:id="administratorScreen" visible="false" managed="false" spacing="10">
+                <Label text="Administrator dashboard" styleClass="heading"/>
+                <Label fx:id="administratorName"/>
+                <Label fx:id="administratorEmail"/>
+                <Button text="Sign out" onAction="#logout"/>
+            </VBox>
+        </VBox>
+        <Label fx:id="feedback" wrapText="true" styleClass="feedback"/>
+    </VBox>
+</StackPane>
