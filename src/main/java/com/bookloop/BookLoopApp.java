@@ -45,7 +45,7 @@ public class BookLoopApp extends Application {
                     new WishlistService(factory, auth),
                     new NotificationService(factory, auth),
                     new TradeService(factory, auth, clock),
-                    new ExchangeService(factory, auth),
+                    new ExchangeService(factory, auth, clock),
                     new MeetupService(factory, auth, clock),
                     new MessageService(factory, auth, clock));
         });
