@@ -43,3 +43,12 @@ replay_pid*
 credentials.properties
 /secrets/
 *.tmp
+
+# Claude Code local files (never track)
+CLAUDE.md
+claude-notes/
+.claude/
+
+# Reports never live in the repo
+report/
+*.pdf
