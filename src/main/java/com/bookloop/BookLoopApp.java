@@ -9,7 +9,11 @@ import com.bookloop.dao.HibernateUtil;
 import com.bookloop.notification.SmtpVerificationEmailSender;
 import com.bookloop.service.AuthService;
 import com.bookloop.service.BookService;
+import com.bookloop.service.ExchangeService;
+import com.bookloop.service.MeetupService;
+import com.bookloop.service.MessageService;
 import com.bookloop.service.NotificationService;
+import com.bookloop.service.TradeService;
 import com.bookloop.service.WishlistService;
 import com.bookloop.ui.AuthController;
 import com.bookloop.ui.MemberController;
@@ -35,8 +39,15 @@ public class BookLoopApp extends Application {
             return new AuthService(factory, new SmtpVerificationEmailSender(), Clock.systemUTC());
         }, auth -> {
             ValuationEngine valuation = new ValuationEngine(new LocalLLMClient());
-            return new MemberController.Services(new BookService(factory, auth, valuation::estimatePoints, Clock.systemUTC()),
-                    new WishlistService(factory, auth), new NotificationService(factory, auth));
+            Clock clock = Clock.systemUTC();
+            return new MemberController.Services(
+                    new BookService(factory, auth, valuation::estimatePoints, clock),
+                    new WishlistService(factory, auth),
+                    new NotificationService(factory, auth),
+                    new TradeService(factory, auth, clock),
+                    new ExchangeService(factory, auth),
+                    new MeetupService(factory, auth, clock),
+                    new MessageService(factory, auth, clock));
         });
         loader.setController(controller);
         stage.setTitle("BookLoop — AI-Powered Book Exchange");

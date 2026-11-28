@@ -1,5 +1,6 @@
 -- Run in a newly created BookLoop or BookLoopTest database.
 SET XACT_ABORT ON;
+SET QUOTED_IDENTIFIER ON;
 
 IF DB_NAME() NOT IN (N'BookLoop', N'BookLoopTest')
     THROW 50000, 'Select BookLoop or BookLoopTest before applying the schema.', 1;
