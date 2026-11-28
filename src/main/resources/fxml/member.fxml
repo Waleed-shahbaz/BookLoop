@@ -16,6 +16,7 @@
         <Button text="Create listing" onAction="#newListing" styleClass="primary"/>
         <Button text="Wishlist" onAction="#openWishlist"/>
         <Button text="Notifications" onAction="#openNotifications"/>
+        <Button text="Trades &amp; Proposals" onAction="#openTrades"/>
     </FlowPane>
     <VBox fx:id="bookPane" spacing="8">
         <Label fx:id="marketTitle" styleClass="section-heading"/>
@@ -34,6 +35,7 @@
         <ListView fx:id="bookRows" prefHeight="248" accessibleText="Book listings"/>
         <HBox spacing="8">
             <Button text="View details" onAction="#viewDetails"/>
+            <Button fx:id="proposeTradeBtn" text="Propose Trade" onAction="#openProposalCreation" styleClass="primary"/>
             <HBox fx:id="ownerActions" spacing="8" managed="false" visible="false">
                 <Button text="Edit" onAction="#editListing"/>
                 <Button text="Delete" onAction="#deleteListing"/>
@@ -75,5 +77,98 @@
             <Button text="Mark as read" onAction="#markRead"/>
             <Button text="Refresh" onAction="#openNotifications"/>
         </HBox>
+    </VBox>
+    <!-- Phase 2: Proposal Creation Pane -->
+    <VBox fx:id="proposalCreatePane" spacing="10" managed="false" visible="false">
+        <Label text="Propose Trade" styleClass="section-heading"/>
+        <Label fx:id="proposalRequestedSummary" style="-fx-font-weight: bold;"/>
+        <Label text="Select one or more of your available books to offer (Ctrl+Click to select multiple):"/>
+        <ListView fx:id="offeredBookSelection" prefHeight="180"/>
+        <Label fx:id="proposalSettlementPreview" style="-fx-font-weight: bold; -fx-text-fill: #183d65;"/>
+        <Label fx:id="proposalSpendableInfo" style="-fx-font-size: 12px; -fx-text-fill: #52647a;"/>
+        <HBox spacing="8">
+            <Button text="Send Proposal" onAction="#submitProposal" styleClass="primary"/>
+            <Button text="Cancel" onAction="#cancelProposalCreation"/>
+        </HBox>
+    </VBox>
+    <!-- Phase 2: Trades & Proposals Manager Pane -->
+    <VBox fx:id="tradesPane" spacing="10" managed="false" visible="false">
+        <Label text="Trades &amp; Proposals" styleClass="section-heading"/>
+        <FlowPane hgap="8" vgap="8">
+            <Button text="Incoming Proposals" onAction="#showIncomingProposals"/>
+            <Button text="Outgoing Proposals" onAction="#showOutgoingProposals"/>
+            <Button text="Active Exchanges" onAction="#showActiveExchanges"/>
+        </FlowPane>
+        <!-- Incoming view -->
+        <VBox fx:id="incomingBox" spacing="8">
+            <Label text="Proposals received for your books:" style="-fx-font-weight: bold;"/>
+            <ListView fx:id="incomingProposalList" prefHeight="220">
+                <placeholder><Label text="No incoming proposals."/></placeholder>
+            </ListView>
+            <HBox spacing="8">
+                <Button text="Accept Trade" onAction="#acceptSelectedProposal" styleClass="primary"/>
+                <Button text="Decline Trade" onAction="#declineSelectedProposal"/>
+                <Button text="Open Chat" onAction="#openProposalChat"/>
+            </HBox>
+        </VBox>
+        <!-- Outgoing view -->
+        <VBox fx:id="outgoingBox" spacing="8" managed="false" visible="false">
+            <Label text="Proposals you sent to other members:" style="-fx-font-weight: bold;"/>
+            <ListView fx:id="outgoingProposalList" prefHeight="220">
+                <placeholder><Label text="No outgoing proposals."/></placeholder>
+            </ListView>
+            <HBox spacing="8">
+                <Button text="Open Chat" onAction="#openOutgoingProposalChat"/>
+            </HBox>
+        </VBox>
+        <!-- Active Exchanges view -->
+        <VBox fx:id="exchangesBox" spacing="8" managed="false" visible="false">
+            <Label text="Active Exchanges:" style="-fx-font-weight: bold;"/>
+            <ListView fx:id="exchangeList" prefHeight="220">
+                <placeholder><Label text="No active exchanges."/></placeholder>
+            </ListView>
+            <HBox spacing="8">
+                <Button text="Open Chat &amp; Meetup" onAction="#openExchangeChatAndMeetup" styleClass="primary"/>
+            </HBox>
+        </VBox>
+    </VBox>
+    <!-- Phase 2: Trade Detail, Chat Inbox (FR-12) & Meetup Negotiation (FR-13) -->
+    <VBox fx:id="tradeDetailPane" spacing="10" managed="false" visible="false">
+        <HBox spacing="10" alignment="CENTER_LEFT">
+            <Button text="← Back to Trades" onAction="#openTrades"/>
+            <Label fx:id="tradeDetailTitle" styleClass="section-heading"/>
+        </HBox>
+        <Label fx:id="tradeDetailSummary" wrapText="true" style="-fx-background-color: #f2f5f8; -fx-padding: 8; -fx-background-radius: 6;"/>
+        <Label text="Proposal Chat (FR-12 • auto-refreshing)" style="-fx-font-weight: bold;"/>
+        <ListView fx:id="chatMessages" prefHeight="160">
+            <placeholder><Label text="No messages yet. Send a message to start negotiating!"/></placeholder>
+        </ListView>
+        <HBox spacing="8">
+            <TextField fx:id="chatMessageInput" promptText="Type a message..." HBox.hgrow="ALWAYS" onAction="#sendChatMessage"/>
+            <Button text="Send" onAction="#sendChatMessage" styleClass="primary"/>
+        </HBox>
+        <VBox fx:id="meetupContainer" spacing="8">
+            <Label text="Meetup Negotiation (FR-13)" style="-fx-font-weight: bold;"/>
+            <Label fx:id="agreedMeetupLabel" wrapText="true" style="-fx-text-fill: #17665c; -fx-font-weight: bold;"/>
+            <VBox fx:id="pendingMeetupBox" spacing="6" style="-fx-background-color: #fff8e9; -fx-padding: 8; -fx-background-radius: 6;" managed="false" visible="false">
+                <Label fx:id="pendingMeetupText" wrapText="true"/>
+                <HBox spacing="8">
+                    <Button text="Accept Meetup" onAction="#acceptMeetup" styleClass="primary"/>
+                    <Button text="Decline Meetup" onAction="#declineMeetup"/>
+                </HBox>
+            </VBox>
+            <VBox fx:id="proposeMeetupBox" spacing="6">
+                <Label text="Suggest a location and time for exchange handover:"/>
+                <HBox spacing="8">
+                    <TextField fx:id="meetupLocationInput" promptText="Location (e.g. Library Main Lobby)" prefColumnCount="18"/>
+                    <TextField fx:id="meetupTimeInput" promptText="YYYY-MM-DD HH:mm (UTC)" prefColumnCount="14"/>
+                    <Button text="Propose Meetup" onAction="#proposeMeetup"/>
+                </HBox>
+            </VBox>
+            <Label text="Meetup History:" style="-fx-font-size: 12px; -fx-text-fill: #52647a;"/>
+            <ListView fx:id="meetupHistoryList" prefHeight="90">
+                <placeholder><Label text="No meetup history yet."/></placeholder>
+            </ListView>
+        </VBox>
     </VBox>
 </VBox>
