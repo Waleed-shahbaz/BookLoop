@@ -63,9 +63,13 @@
             </VBox>
             <VBox fx:id="administratorScreen" visible="false" managed="false" spacing="10">
                 <Label text="Administrator dashboard" styleClass="heading"/>
-                <Label fx:id="administratorName"/>
-                <Label fx:id="administratorEmail"/>
-                <Button text="Sign out" onAction="#logout"/>
+                <HBox spacing="8">
+                    <Label fx:id="administratorName"/>
+                    <Label text="·"/>
+                    <Label fx:id="administratorEmail"/>
+                    <Button text="Sign out" onAction="#logout"/>
+                </HBox>
+                <fx:include fx:id="adminTools" source="admin.fxml"/>
             </VBox>
         </VBox>
         <Label fx:id="feedback" wrapText="true" styleClass="feedback"/>
