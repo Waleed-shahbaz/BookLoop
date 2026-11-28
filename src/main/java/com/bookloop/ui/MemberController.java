@@ -38,6 +38,7 @@ import com.bookloop.service.WishlistService;
 import javafx.animation.Animation;
 import javafx.animation.KeyFrame;
 import javafx.animation.Timeline;
+import javafx.concurrent.Task;
 import javafx.fxml.FXML;
 import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
@@ -82,6 +83,7 @@ public final class MemberController {
     private int lastMessageCursor;
     private Integer activePendingMeetupId;
     private Timeline chatPolling;
+    private boolean chatPollInFlight;
 
     @FXML private VBox bookPane;
     @FXML private VBox formPane;
@@ -621,6 +623,7 @@ public final class MemberController {
         int propId = activeProposalId;
         int memberId = actorId;
         run("Loading messages…", tools -> tools.messages().getMessages(propId, memberId, 0), list -> {
+            if (activeProposalId == null || activeProposalId != propId) return;
             chatMessages.getItems().setAll(list);
             if (!list.isEmpty()) {
                 lastMessageCursor = list.get(list.size() - 1).getMessageId();
@@ -630,24 +633,34 @@ public final class MemberController {
     }
 
     private void pollMessages() {
-        if (activeProposalId == null) return;
+        if (activeProposalId == null || chatPollInFlight || services == null) return;
         int propId = activeProposalId;
         int memberId = actorId;
         int cursor = lastMessageCursor;
+        Services tools = services;
 
-        // Background poll without disabling UI
-        application.run("Polling messages…", tools -> {
-            if (services == null) {
-                services = serviceFactory.apply(tools);
+        // Quiet background poll: application.run would disable the whole UI every 2 s
+        chatPollInFlight = true;
+        Task<List<Message>> poll = new Task<>() {
+            @Override protected List<Message> call() {
+                return tools.messages().getMessages(propId, memberId, cursor);
             }
-            return services.messages().getMessages(propId, memberId, cursor);
-        }, newMessages -> {
-            if (!newMessages.isEmpty()) {
-                chatMessages.getItems().addAll(newMessages);
-                lastMessageCursor = newMessages.get(newMessages.size() - 1).getMessageId();
-                chatMessages.scrollTo(chatMessages.getItems().size() - 1);
+        };
+        poll.setOnSucceeded(event -> {
+            chatPollInFlight = false;
+            List<Message> newMessages = poll.getValue();
+            // Ignore results that arrive after navigation, logout or a switch to another thread
+            if (chatPolling == null || activeProposalId == null || activeProposalId != propId || newMessages.isEmpty()) {
+                return;
             }
+            chatMessages.getItems().addAll(newMessages);
+            lastMessageCursor = newMessages.get(newMessages.size() - 1).getMessageId();
+            chatMessages.scrollTo(chatMessages.getItems().size() - 1);
         });
+        poll.setOnFailed(event -> chatPollInFlight = false); // transient; next tick retries
+        Thread thread = new Thread(poll, "bookloop-chat-poll");
+        thread.setDaemon(true);
+        thread.start();
     }
 
     @FXML private void sendChatMessage() {
@@ -822,6 +835,9 @@ public final class MemberController {
     }
 
     private void show(VBox selected) {
+        if (selected != tradeDetailPane) {
+            stopChatPolling();
+        }
         for (VBox pane : List.of(bookPane, formPane, wishlistPane, notificationPane, proposalCreatePane, tradesPane, tradeDetailPane)) {
             pane.setVisible(pane == selected);
             pane.setManaged(pane == selected);
