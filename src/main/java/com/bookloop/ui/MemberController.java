@@ -1,5 +1,6 @@
 package com.bookloop.ui;
 
+import java.nio.file.Path;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
@@ -25,11 +26,13 @@ import com.bookloop.model.ProposalStatus;
 import com.bookloop.model.TradeProposal;
 import com.bookloop.model.Visibility;
 import com.bookloop.model.WishlistItem;
+import com.bookloop.export.SnapshotExporter;
 import com.bookloop.service.AuthService;
 import com.bookloop.service.BookService;
 import com.bookloop.service.BookService.ListingInput;
 import com.bookloop.service.BookService.SearchFilters;
 import com.bookloop.service.ExchangeService;
+import com.bookloop.service.FlagService;
 import com.bookloop.service.MeetupService;
 import com.bookloop.service.MessageService;
 import com.bookloop.service.NotificationService;
@@ -49,9 +52,11 @@ import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
 import javafx.scene.control.SelectionMode;
 import javafx.scene.control.TextField;
+import javafx.scene.control.TextInputDialog;
 import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.VBox;
+import javafx.stage.FileChooser;
 import javafx.util.Duration;
 
 public final class MemberController {
@@ -62,7 +67,9 @@ public final class MemberController {
             TradeService trades,
             ExchangeService exchanges,
             MeetupService meetups,
-            MessageService messages
+            MessageService messages,
+            FlagService flags,
+            SnapshotExporter exporter
     ) {
     }
 
@@ -84,6 +91,7 @@ public final class MemberController {
     private Integer activePendingMeetupId;
     private Timeline chatPolling;
     private boolean chatPollInFlight;
+    private boolean meetupPollInFlight;
 
     @FXML private VBox bookPane;
     @FXML private VBox formPane;
@@ -96,6 +104,7 @@ public final class MemberController {
     @FXML private FlowPane filters;
     @FXML private HBox ownerActions;
     @FXML private Button proposeTradeBtn;
+    @FXML private Button flagBtn;
     @FXML private Label marketTitle;
     @FXML private Label resultCount;
     @FXML private Label formTitle;
@@ -138,6 +147,8 @@ public final class MemberController {
     @FXML private TextField chatMessageInput;
     @FXML private VBox meetupContainer;
     @FXML private Label agreedMeetupLabel;
+    @FXML private Label exchangeStatusLabel;
+    @FXML private Button confirmHandoverBtn;
     @FXML private VBox pendingMeetupBox;
     @FXML private Label pendingMeetupText;
     @FXML private VBox proposeMeetupBox;
@@ -174,12 +185,12 @@ public final class MemberController {
         render(exchangeList, e -> "Exchange #" + e.getExchangeId() + " (Proposal #" + e.getProposal().getProposalId() + ")\n"
                 + "Partner: " + (e.getProposal().getSeeker().getUserId() == actorId ? e.getProposal().getOriginalOwner().getName() : e.getProposal().getSeeker().getName()) + "\n"
                 + "Requested: " + e.getProposal().getRequestedBook().getTitle() + " · Settlement: " + e.getSettlementAmount() + " pts\n"
-                + "Status: " + e.getStatus() + (e.getCompletedAt() != null ? " · Completed: " + e.getCompletedAt().format(TIME_FORMATTER) : ""));
+                + "Status: " + e.getStatus() + (e.getCompletedAt() != null ? " · Completed: " + local(e.getCompletedAt()) : ""));
 
         render(chatMessages, m -> m.getSender().getName() + " [" + m.getSentAt().atOffset(ZoneOffset.UTC).atZoneSameInstant(ZoneId.systemDefault()).format(TIME_FORMATTER) + "]:\n" + m.getContent());
 
         render(meetupHistoryList, m -> m.getStatus() + " · Proposer: " + m.getProposer().getName() + "\n"
-                + "Location: " + m.getLocation() + " · Meet time (UTC): " + m.getMeetTime().format(TIME_FORMATTER));
+                + "Location: " + m.getLocation() + " · Meet time: " + local(m.getMeetTime()));
     }
 
     void configure(AuthController application, Function<AuthService, Services> serviceFactory) {
@@ -347,6 +358,46 @@ public final class MemberController {
             resultCount.setText(rows.isEmpty() ? "You have no active listings." : rows.size() + " listings");
             application.message("Listing removed.", false);
         });
+    }
+
+    @FXML private void flagListing() {
+        Book selected = selectedBook();
+        if (selected == null) {
+            return;
+        }
+        if (selected.getOwner().getUserId() == actorId) {
+            application.message("You cannot flag your own listing.", true);
+            return;
+        }
+        TextInputDialog dialog = new TextInputDialog();
+        dialog.initOwner(bookRows.getScene().getWindow());
+        dialog.setTitle("Flag condition");
+        dialog.setHeaderText("Why does the condition of “" + selected.getTitle() + "” look wrong?");
+        dialog.setContentText("Reason:");
+        Optional<String> reason = dialog.showAndWait();
+        if (reason.isEmpty()) {
+            return;
+        }
+        int memberId = actorId;
+        run("Sending flag…", tools -> tools.flags().flagListing(memberId, selected.getBookId(), reason.get()),
+                flag -> application.message("Thanks. An administrator will review the listing.", false));
+    }
+
+    @FXML private void exportHistory() {
+        FileChooser chooser = new FileChooser();
+        chooser.setTitle("Export exchange history");
+        chooser.setInitialFileName("bookloop-history.csv");
+        chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter("CSV files", "*.csv"));
+        java.io.File file = chooser.showSaveDialog(exchangeList.getScene().getWindow());
+        if (file == null) {
+            return;
+        }
+        Path destination = file.toPath();
+        int memberId = actorId;
+        run("Exporting history…", tools -> {
+            tools.exporter().exportHistory(memberId, destination);
+            return destination;
+        }, saved -> application.message("History exported to " + saved, false));
     }
 
     @FXML private void viewDetails() {
@@ -606,7 +657,10 @@ public final class MemberController {
 
     private void startChatPolling() {
         stopChatPolling();
-        chatPolling = new Timeline(new KeyFrame(Duration.seconds(2), event -> pollMessages()));
+        chatPolling = new Timeline(new KeyFrame(Duration.seconds(2), event -> {
+            pollMessages();
+            pollMeetups();
+        }));
         chatPolling.setCycleCount(Animation.INDEFINITE);
         chatPolling.play();
     }
@@ -685,69 +739,144 @@ public final class MemberController {
         if (activeExchangeId == null) return;
         int exId = activeExchangeId;
         int memberId = actorId;
-
-        run("Loading meetup details…", tools -> {
-            Optional<Meetup> accepted = tools.meetups().getAcceptedMeetup(exId);
-            Optional<LocalDateTime> deadline = tools.meetups().getMeetupDeadline(exId);
-            List<Meetup> all = tools.meetups().getMeetupsByExchange(exId);
-            return new MeetupData(accepted, deadline, all);
-        }, data -> {
-            meetupHistoryList.getItems().setAll(data.all());
-
-            if (data.accepted().isPresent()) {
-                Meetup acc = data.accepted().get();
-                String deadlineText = data.deadline().map(d -> d.format(TIME_FORMATTER)).orElse("None");
-                agreedMeetupLabel.setText("Agreed Meetup: " + acc.getLocation() + " at " + acc.getMeetTime().format(TIME_FORMATTER)
-                        + " UTC\nDeadline (Agreed +24h): " + deadlineText + " UTC");
-            } else {
-                agreedMeetupLabel.setText("No meetup agreed yet.");
-            }
-
-            // Check if there is a pending meetup proposed by the other participant
-            Optional<Meetup> pending = data.all().stream()
-                    .filter(m -> m.getStatus() == MeetupStatus.PENDING)
-                    .findFirst();
-
-            if (pending.isPresent() && pending.get().getProposer().getUserId() != memberId) {
-                activePendingMeetupId = pending.get().getMeetupId();
-                pendingMeetupText.setText("Pending suggestion from " + pending.get().getProposer().getName() + ":\n"
-                        + pending.get().getLocation() + " on " + pending.get().getMeetTime().format(TIME_FORMATTER) + " UTC");
-                pendingMeetupBox.setVisible(true);
-                pendingMeetupBox.setManaged(true);
-            } else {
-                activePendingMeetupId = null;
-                pendingMeetupBox.setVisible(false);
-                pendingMeetupBox.setManaged(false);
-            }
-        });
+        run("Loading meetup details…", tools -> loadMeetupData(tools, exId, memberId), data -> applyMeetupData(exId, data));
     }
 
-    private record MeetupData(Optional<Meetup> accepted, Optional<LocalDateTime> deadline, List<Meetup> all) {}
+    private static MeetupData loadMeetupData(Services tools, int exId, int memberId) {
+        Exchange exchange = tools.exchanges().getExchangeById(exId, memberId);
+        Optional<Meetup> accepted = tools.meetups().getAcceptedMeetup(exId);
+        Optional<LocalDateTime> deadline = tools.meetups().getMeetupDeadline(exId);
+        List<Meetup> all = tools.meetups().getMeetupsByExchange(exId);
+        return new MeetupData(exchange, accepted, deadline, all);
+    }
+
+    // Quiet poll piggybacking on the chat tick, so the other party's proposal appears within a few seconds
+    private void pollMeetups() {
+        if (activeExchangeId == null || meetupPollInFlight || services == null) return;
+        int exId = activeExchangeId;
+        int memberId = actorId;
+        Services tools = services;
+        meetupPollInFlight = true;
+        Task<MeetupData> poll = new Task<>() {
+            @Override protected MeetupData call() {
+                return loadMeetupData(tools, exId, memberId);
+            }
+        };
+        poll.setOnSucceeded(event -> {
+            meetupPollInFlight = false;
+            if (chatPolling != null && activeExchangeId != null && activeExchangeId == exId) {
+                applyMeetupData(exId, poll.getValue());
+            }
+        });
+        poll.setOnFailed(event -> meetupPollInFlight = false);
+        Thread thread = new Thread(poll, "bookloop-meetup-poll");
+        thread.setDaemon(true);
+        thread.start();
+    }
+
+    private void applyMeetupData(int exId, MeetupData data) {
+        if (activeExchangeId == null || activeExchangeId != exId) return;
+        int memberId = actorId;
+        Exchange exchange = data.exchange();
+        ExchangeStatus status = exchange.getStatus();
+        boolean seeker = exchange.getProposal().getSeeker().getUserId() == memberId;
+        boolean youConfirmed = seeker ? exchange.isSeekerConfirmed() : exchange.isOwnerConfirmed();
+        boolean otherConfirmed = seeker ? exchange.isOwnerConfirmed() : exchange.isSeekerConfirmed();
+        boolean active = status == ExchangeStatus.ACTIVE;
+
+        tradeDetailTitle.setText("Exchange #" + exId + " (" + status + ")");
+        exchangeStatusLabel.setText(switch (status) {
+            case COMPLETED -> "COMPLETED: both members confirmed the handover.";
+            case NO_SHOW -> "NO_SHOW: the handover deadline passed. An administrator will review it.";
+            case FROZEN -> "FROZEN: this exchange is under administrator review.";
+            case CANCELLED -> "CANCELLED by an administrator.";
+            default -> "Handover confirmed by you: " + (youConfirmed ? "yes" : "no")
+                    + " · by the other member: " + (otherConfirmed ? "yes" : "no");
+        });
+        confirmHandoverBtn.setDisable(!(active && data.accepted().isPresent() && !youConfirmed));
+        proposeMeetupBox.setVisible(active);
+        proposeMeetupBox.setManaged(active);
+
+        meetupHistoryList.getItems().setAll(data.all());
+        if (data.accepted().isPresent()) {
+            Meetup acc = data.accepted().get();
+            String deadlineText = data.deadline().map(MemberController::local).orElse("None");
+            agreedMeetupLabel.setText("Agreed Meetup: " + acc.getLocation() + " at " + local(acc.getMeetTime())
+                    + "\nDeadline (Agreed +24h): " + deadlineText);
+        } else {
+            agreedMeetupLabel.setText("No meetup agreed yet.");
+        }
+
+        // A pending suggestion from the other participant can be accepted, declined or countered
+        Optional<Meetup> pending = data.all().stream()
+                .filter(m -> m.getStatus() == MeetupStatus.PENDING)
+                .findFirst();
+        boolean fromOther = active && pending.isPresent() && pending.get().getProposer().getUserId() != memberId;
+        if (fromOther) {
+            activePendingMeetupId = pending.get().getMeetupId();
+            pendingMeetupText.setText("Pending suggestion from " + pending.get().getProposer().getName() + ":\n"
+                    + pending.get().getLocation() + " on " + local(pending.get().getMeetTime()));
+        } else {
+            activePendingMeetupId = null;
+        }
+        pendingMeetupBox.setVisible(fromOther);
+        pendingMeetupBox.setManaged(fromOther);
+    }
+
+    private record MeetupData(Exchange exchange, Optional<Meetup> accepted, Optional<LocalDateTime> deadline, List<Meetup> all) {}
+
+    /** Validates the meetup inputs; the typed local time is converted to UTC. Returns null after showing why not. */
+    private LocalDateTime meetupTimeUtc() {
+        if (meetupLocationInput.getText().isBlank()) {
+            application.message("Meetup location is required.", true);
+            return null;
+        }
+        try {
+            return LocalDateTime.parse(meetupTimeInput.getText().strip(), TIME_FORMATTER)
+                    .atZone(ZoneId.systemDefault()).withZoneSameInstant(ZoneOffset.UTC).toLocalDateTime();
+        } catch (DateTimeParseException e) {
+            application.message("Invalid date format. Use YYYY-MM-DD HH:mm (e.g. 2026-12-05 15:30)", true);
+            return null;
+        }
+    }
 
     @FXML private void proposeMeetup() {
         if (activeExchangeId == null) return;
+        LocalDateTime meetTimeUtc = meetupTimeUtc();
+        if (meetTimeUtc == null) return;
         String location = meetupLocationInput.getText().strip();
-        String timeStr = meetupTimeInput.getText().strip();
-
-        if (location.isEmpty()) {
-            application.message("Meetup location is required.", true);
-            return;
-        }
-
-        LocalDateTime meetTimeUtc;
-        try {
-            meetTimeUtc = LocalDateTime.parse(timeStr, TIME_FORMATTER);
-        } catch (DateTimeParseException e) {
-            application.message("Invalid date format. Use YYYY-MM-DD HH:mm (e.g. 2026-12-05 15:30)", true);
-            return;
-        }
-
         int exId = activeExchangeId;
         int memberId = actorId;
         run("Proposing meetup…", tools -> tools.meetups().proposeMeetup(exId, memberId, location, meetTimeUtc), meetup -> {
             application.message("Meetup proposed successfully!", false);
             meetupLocationInput.clear();
             meetupTimeInput.clear();
+            refreshMeetupData();
+        });
+    }
+
+    @FXML private void counterMeetup() {
+        if (activePendingMeetupId == null) return;
+        LocalDateTime meetTimeUtc = meetupTimeUtc();
+        if (meetTimeUtc == null) return;
+        String location = meetupLocationInput.getText().strip();
+        int mId = activePendingMeetupId;
+        int memberId = actorId;
+        run("Sending counter-proposal…", tools -> tools.meetups().counterPropose(mId, memberId, location, meetTimeUtc), meetup -> {
+            application.message("Counter-proposal sent.", false);
+            meetupLocationInput.clear();
+            meetupTimeInput.clear();
+            refreshMeetupData();
+        });
+    }
+
+    @FXML private void confirmHandover() {
+        if (activeExchangeId == null) return;
+        int exId = activeExchangeId;
+        int memberId = actorId;
+        run("Confirming handover…", tools -> tools.exchanges().confirmHandover(exId, memberId), exchange -> {
+            application.message(exchange.getStatus() == ExchangeStatus.COMPLETED
+                    ? "Both members confirmed. Exchange completed!" : "Handover confirmed. Waiting for the other member.", false);
             refreshMeetupData();
         });
     }
@@ -846,6 +975,8 @@ public final class MemberController {
         filters.setManaged(!owned && selected == bookPane);
         ownerActions.setVisible(owned && selected == bookPane);
         ownerActions.setManaged(owned && selected == bookPane);
+        flagBtn.setVisible(!owned && selected == bookPane);
+        flagBtn.setManaged(!owned && selected == bookPane);
         if (proposeTradeBtn != null) {
             proposeTradeBtn.setVisible(!owned && selected == bookPane);
             proposeTradeBtn.setManaged(!owned && selected == bookPane);
@@ -877,6 +1008,10 @@ public final class MemberController {
         } catch (NumberFormatException badPointValue) {
             throw new IllegalArgumentException("Point filters must be whole numbers");
         }
+    }
+
+    private static String local(LocalDateTime utc) {
+        return utc.atOffset(ZoneOffset.UTC).atZoneSameInstant(ZoneId.systemDefault()).format(TIME_FORMATTER);
     }
 
     private static String formatOffered(Iterable<Book> offered) {

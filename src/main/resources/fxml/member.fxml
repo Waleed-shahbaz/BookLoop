@@ -36,6 +36,7 @@
         <HBox spacing="8">
             <Button text="View details" onAction="#viewDetails"/>
             <Button fx:id="proposeTradeBtn" text="Propose Trade" onAction="#openProposalCreation" styleClass="primary"/>
+            <Button fx:id="flagBtn" text="Flag condition" onAction="#flagListing"/>
             <HBox fx:id="ownerActions" spacing="8" managed="false" visible="false">
                 <Button text="Edit" onAction="#editListing"/>
                 <Button text="Delete" onAction="#deleteListing"/>
@@ -129,6 +130,7 @@
             </ListView>
             <HBox spacing="8">
                 <Button text="Open Chat &amp; Meetup" onAction="#openExchangeChatAndMeetup" styleClass="primary"/>
+                <Button text="Export history" onAction="#exportHistory"/>
             </HBox>
         </VBox>
     </VBox>
@@ -150,18 +152,23 @@
         <VBox fx:id="meetupContainer" spacing="8">
             <Label text="Meetup Negotiation (FR-13)" style="-fx-font-weight: bold;"/>
             <Label fx:id="agreedMeetupLabel" wrapText="true" style="-fx-text-fill: #17665c; -fx-font-weight: bold;"/>
+            <HBox spacing="8" alignment="CENTER_LEFT">
+                <Label fx:id="exchangeStatusLabel" wrapText="true" style="-fx-font-weight: bold;"/>
+                <Button fx:id="confirmHandoverBtn" text="Confirm handover" onAction="#confirmHandover" styleClass="primary" disable="true"/>
+            </HBox>
             <VBox fx:id="pendingMeetupBox" spacing="6" style="-fx-background-color: #fff8e9; -fx-padding: 8; -fx-background-radius: 6;" managed="false" visible="false">
                 <Label fx:id="pendingMeetupText" wrapText="true"/>
                 <HBox spacing="8">
                     <Button text="Accept Meetup" onAction="#acceptMeetup" styleClass="primary"/>
                     <Button text="Decline Meetup" onAction="#declineMeetup"/>
+                    <Button text="Counter-propose (uses fields below)" onAction="#counterMeetup"/>
                 </HBox>
             </VBox>
             <VBox fx:id="proposeMeetupBox" spacing="6">
                 <Label text="Suggest a location and time for exchange handover:"/>
                 <HBox spacing="8">
                     <TextField fx:id="meetupLocationInput" promptText="Location (e.g. Library Main Lobby)" prefColumnCount="18"/>
-                    <TextField fx:id="meetupTimeInput" promptText="YYYY-MM-DD HH:mm (UTC)" prefColumnCount="14"/>
+                    <TextField fx:id="meetupTimeInput" promptText="YYYY-MM-DD HH:mm (local time)" prefColumnCount="14"/>
                     <Button text="Propose Meetup" onAction="#proposeMeetup"/>
                 </HBox>
             </VBox>

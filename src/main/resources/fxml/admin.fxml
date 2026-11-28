@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?import javafx.scene.control.Button?>
+<?import javafx.scene.control.ChoiceBox?>
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.control.Spinner?>
+<?import javafx.scene.control.Tab?>
+<?import javafx.scene.control.TabPane?>
+<?import javafx.scene.control.TableView?>
+<?import javafx.scene.control.TextField?>
+<?import javafx.scene.layout.FlowPane?>
+<?import javafx.scene.layout.HBox?>
+<?import javafx.scene.layout.VBox?>
+
+<VBox xmlns:fx="http://javafx.com/fxml/1" fx:controller="com.bookloop.ui.AdminController" spacing="10">
+    <TabPane fx:id="tabs" tabClosingPolicy="UNAVAILABLE">
+        <Tab text="Flags">
+            <VBox spacing="8">
+                <TableView fx:id="flagTable" prefHeight="240" accessibleText="Pending flags">
+                    <placeholder><Label text="No pending flags."/></placeholder>
+                </TableView>
+                <FlowPane hgap="6" vgap="6">
+                    <ChoiceBox fx:id="flagCondition" accessibleText="Corrected condition"/>
+                    <Spinner fx:id="flagPoints" min="1" max="100" initialValue="10" editable="true" prefWidth="90" accessibleText="Corrected points"/>
+                    <TextField fx:id="flagResolution" promptText="Resolution note" prefColumnCount="22" accessibleText="Resolution note"/>
+                </FlowPane>
+                <HBox spacing="8">
+                    <Button text="Correct listing" onAction="#correctFlag" styleClass="primary"/>
+                    <Button text="Remove listing" onAction="#removeFlaggedListing"/>
+                    <Button text="Dismiss flag" onAction="#dismissFlag"/>
+                    <Button text="Refresh" onAction="#refresh"/>
+                </HBox>
+            </VBox>
+        </Tab>
+        <Tab text="Users">
+            <VBox spacing="8">
+                <TableView fx:id="userTable" prefHeight="280" accessibleText="Members"/>
+                <HBox spacing="8">
+                    <Button fx:id="suspendButton" text="Suspend" onAction="#toggleSuspension" styleClass="primary"/>
+                    <Button text="Refresh" onAction="#refresh"/>
+                </HBox>
+            </VBox>
+        </Tab>
+        <Tab text="Universities">
+            <VBox spacing="8">
+                <TableView fx:id="universityTable" prefHeight="220" accessibleText="Universities"/>
+                <FlowPane hgap="6" vgap="6">
+                    <TextField fx:id="universityName" promptText="Name" prefColumnCount="18" accessibleText="University name"/>
+                    <TextField fx:id="universityDomain" promptText="Email domain" prefColumnCount="14" accessibleText="Email domain"/>
+                    <Button text="Add" onAction="#addUniversity" styleClass="primary"/>
+                    <Button text="Remove selected" onAction="#removeUniversity"/>
+                </FlowPane>
+            </VBox>
+        </Tab>
+        <Tab text="Exchanges">
+            <VBox spacing="8">
+                <HBox spacing="8">
+                    <Label text="Status"/>
+                    <ChoiceBox fx:id="exchangeStatus" accessibleText="Exchange status filter"/>
+                </HBox>
+                <TableView fx:id="exchangeTable" prefHeight="240" accessibleText="Exchanges"/>
+                <HBox spacing="8">
+                    <Button text="Freeze" onAction="#freezeExchange"/>
+                    <Button text="Cancel exchange" onAction="#cancelExchange"/>
+                    <Button text="Check overdue now" onAction="#checkOverdue" styleClass="primary"/>
+                </HBox>
+            </VBox>
+        </Tab>
+        <Tab text="Reports">
+            <VBox spacing="8">
+                <Label text="Exchanges per university" styleClass="section-heading"/>
+                <TableView fx:id="reportTable" prefHeight="200" accessibleText="Exchanges per university"/>
+                <HBox spacing="8">
+                    <Label text="Completion rate:"/>
+                    <Label fx:id="completionRate"/>
+                    <Label text="· Disputes (no-show or frozen):"/>
+                    <Label fx:id="disputeCount"/>
+                </HBox>
+                <Button text="Refresh" onAction="#refresh"/>
+            </VBox>
+        </Tab>
+    </TabPane>
+</VBox>

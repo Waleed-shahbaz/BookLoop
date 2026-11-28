@@ -398,7 +398,7 @@ class SqlServerTradingIT {
         Clock clock = Clock.systemUTC();
         return new Actor(memberId, auth,
                 new TradeService(factory, auth, clock),
-                new ExchangeService(factory, auth),
+                new ExchangeService(factory, auth, clock),
                 new MeetupService(factory, auth, clock),
                 new MessageService(factory, auth, clock));
     }
@@ -429,7 +429,7 @@ class SqlServerTradingIT {
         Clock clock = Clock.systemUTC();
         return new Actor(member.getUserId(), auth,
                 new TradeService(factory, auth, clock),
-                new ExchangeService(factory, auth),
+                new ExchangeService(factory, auth, clock),
                 new MeetupService(factory, auth, clock),
                 new MessageService(factory, auth, clock));
     }

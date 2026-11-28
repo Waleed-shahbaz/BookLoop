@@ -22,7 +22,8 @@ public final class WishlistObserver {
         Set<Integer> notified = new HashSet<>();
         for (WishlistItem item : wishlist.findByTitle(session, book.getTitle())) {
             Member recipient = item.getUser();
-            if (AuthService.isVisibleTo(recipient, book.getVisibility(), university)
+            if (recipient.getUserId() != book.getOwner().getUserId()
+                    && AuthService.isVisibleTo(recipient, book.getVisibility(), university)
                     && notified.add(recipient.getUserId())) {
                 String message = "Wishlist match: " + book.getTitle() + " (#" + book.getBookId() + ")";
                 notifications.insert(session, new Notification(recipient, message, createdAtUtc));

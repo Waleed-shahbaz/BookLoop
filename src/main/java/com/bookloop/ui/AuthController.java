@@ -21,6 +21,7 @@ import javafx.scene.layout.VBox;
 public final class AuthController {
     private final Supplier<AuthService> serviceFactory;
     private final Function<AuthService, MemberController.Services> memberServiceFactory;
+    private final Function<AuthService, AdminController.Services> adminServiceFactory;
     private final ExecutorService worker = Executors.newSingleThreadExecutor(
             runnable -> new Thread(runnable, "bookloop-auth"));
     private AuthService service;
@@ -28,6 +29,7 @@ public final class AuthController {
     @FXML private VBox content;
     @FXML private VBox card;
     @FXML private MemberController memberToolsController;
+    @FXML private AdminController adminToolsController;
     @FXML private VBox loginScreen;
     @FXML private VBox registrationScreen;
     @FXML private VBox verificationScreen;
@@ -52,14 +54,17 @@ public final class AuthController {
     @FXML private Label administratorEmail;
 
     public AuthController(Supplier<AuthService> serviceFactory,
-                          Function<AuthService, MemberController.Services> memberServiceFactory) {
+                          Function<AuthService, MemberController.Services> memberServiceFactory,
+                          Function<AuthService, AdminController.Services> adminServiceFactory) {
         this.serviceFactory = Objects.requireNonNull(serviceFactory);
         this.memberServiceFactory = Objects.requireNonNull(memberServiceFactory);
+        this.adminServiceFactory = Objects.requireNonNull(adminServiceFactory);
     }
 
     @FXML
     private void initialize() {
         memberToolsController.configure(this, memberServiceFactory);
+        adminToolsController.configure(this, adminServiceFactory);
         show(loginScreen);
     }
 
@@ -150,6 +155,7 @@ public final class AuthController {
             show(administratorScreen);
             administratorName.setText(account.name());
             administratorEmail.setText(account.email());
+            adminToolsController.open(account.userId());
         } else {
             show(memberScreen);
             memberName.setText(account.name());
@@ -176,9 +182,12 @@ public final class AuthController {
     }
 
     private void show(VBox selected) {
-        card.setMaxWidth(selected == memberScreen ? 980 : 430);
+        card.setMaxWidth(selected == memberScreen || selected == administratorScreen ? 980 : 430);
         if (selected != memberScreen) {
             memberToolsController.clear();
+        }
+        if (selected != administratorScreen) {
+            adminToolsController.clear();
         }
         for (VBox screen : List.of(loginScreen, registrationScreen, verificationScreen,
                 memberScreen, administratorScreen)) {

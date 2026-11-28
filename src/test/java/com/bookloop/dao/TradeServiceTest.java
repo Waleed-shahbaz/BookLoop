@@ -481,7 +481,7 @@ class TradeServiceTest {
         Clock clock = Clock.systemUTC();
         return new Actor(member.getUserId(), auth,
                 new TradeService(database, auth, clock),
-                new ExchangeService(database, auth),
+                new ExchangeService(database, auth, clock),
                 new MeetupService(database, auth, clock),
                 new MessageService(database, auth, clock));
     }
