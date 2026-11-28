@@ -19,6 +19,7 @@ import com.bookloop.dao.BookDAO;
 import com.bookloop.dao.ExchangeDAO;
 import com.bookloop.dao.ProposalDAO;
 import com.bookloop.dao.UserDAO;
+import com.bookloop.model.Administrator;
 import com.bookloop.model.Book;
 import com.bookloop.model.BookStatus;
 import com.bookloop.model.Exchange;
@@ -26,6 +27,7 @@ import com.bookloop.model.ExchangeStatus;
 import com.bookloop.model.Member;
 import com.bookloop.model.ProposalStatus;
 import com.bookloop.model.TradeProposal;
+import com.bookloop.model.User;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
@@ -101,16 +103,20 @@ public final class TradeService {
     }
 
     public TradeProposal getProposalById(int proposalId) {
+        User current = auth.getCurrentUser();
         return factory.fromTransaction(session -> {
             TradeProposal proposal = proposalDao.getById(session, proposalId);
+            requireParticipantOrAdmin(current, proposal);
             initializeProposal(proposal);
             return proposal;
         });
     }
 
     public List<Book> getOfferedBooks(int proposalId) {
+        User current = auth.getCurrentUser();
         return factory.fromTransaction(session -> {
             TradeProposal proposal = proposalDao.getById(session, proposalId);
+            requireParticipantOrAdmin(current, proposal);
             List<Book> books = proposalDao.findOfferedBooks(session, proposalId);
             for (Book b : books) {
                 Hibernate.initialize(b.getOwner());
@@ -149,27 +155,32 @@ public final class TradeService {
 
     public Exchange acceptProposal(int proposalId, int actorId) {
         return factory.fromTransaction(session -> {
-            TradeProposal proposal = proposalDao.getByIdForUpdate(session, proposalId);
-
-            if (proposal.getStatus() != ProposalStatus.PENDING) {
-                throw new IllegalStateException("Only pending proposals can be accepted");
-            }
+            auth.requireMember(session, actorId, false);
+            TradeProposal proposal = proposalDao.getById(session, proposalId);
             if (proposal.getOriginalOwner().getUserId() != actorId) {
                 throw new SecurityException("Only the original book owner can accept this proposal");
             }
 
-            auth.requireMember(session, actorId, false);
-
             int seekerId = proposal.getSeeker().getUserId();
             int ownerId = actorId;
 
-            // Lock users deterministically by ascending user ID to prevent deadlocks
+            // Lock order is users (ascending ID), then proposal, then books (ascending ID). Taking the proposal
+            // lock first deadlocks with a competing acceptance that declines this proposal while holding the owner.
             int firstUserId = Math.min(seekerId, ownerId);
             int secondUserId = Math.max(seekerId, ownerId);
             Member firstUser = (Member) userDao.getByIdForUpdate(session, firstUserId);
             Member secondUser = (Member) userDao.getByIdForUpdate(session, secondUserId);
             Member seeker = (seekerId == firstUserId) ? firstUser : secondUser;
             Member owner = (ownerId == firstUserId) ? firstUser : secondUser;
+            // Rows loaded before the lock was granted may be stale after waiting on a competing commit
+            session.refresh(firstUser);
+            session.refresh(secondUser);
+
+            proposalDao.getByIdForUpdate(session, proposalId);
+            session.refresh(proposal);
+            if (proposal.getStatus() != ProposalStatus.PENDING) {
+                throw new IllegalStateException("Only pending proposals can be accepted");
+            }
 
             if (!seeker.isVerified() || seeker.isSuspended()) {
                 throw new IllegalStateException("Seeker account is not eligible for trading");
@@ -187,7 +198,9 @@ public final class TradeService {
 
             Map<Integer, Book> lockedBooks = new HashMap<>();
             for (int bId : bookIds) {
-                lockedBooks.put(bId, bookDao.getByIdForUpdate(session, bId));
+                Book locked = bookDao.getByIdForUpdate(session, bId);
+                session.refresh(locked);
+                lockedBooks.put(bId, locked);
             }
 
             Book requestedBook = lockedBooks.get(proposal.getRequestedBook().getBookId());
@@ -261,10 +274,25 @@ public final class TradeService {
     }
 
     public int getSpendableBalance(int memberId) {
+        User current = auth.getCurrentUser();
+        if (current.getUserId() != memberId && !(current instanceof Administrator)) {
+            throw new SecurityException("This action is limited to the signed-in account");
+        }
         return factory.fromTransaction(session -> {
             Member member = (Member) userDao.getById(session, memberId);
             return calculateSpendableBalance(session, member);
         });
+    }
+
+    /** Private-data read guard: original proposal participants or an administrator. */
+    static void requireParticipantOrAdmin(User current, TradeProposal proposal) {
+        if (current instanceof Administrator) {
+            return;
+        }
+        int id = current.getUserId();
+        if (id != proposal.getSeeker().getUserId() && id != proposal.getOriginalOwner().getUserId()) {
+            throw new SecurityException("You are not a participant in this trade");
+        }
     }
 
     int calculateSpendableBalance(Session session, Member member) {

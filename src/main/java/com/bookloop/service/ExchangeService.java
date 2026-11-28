@@ -8,6 +8,7 @@ import com.bookloop.dao.ExchangeDAO;
 import com.bookloop.model.Book;
 import com.bookloop.model.Exchange;
 import com.bookloop.model.TradeProposal;
+import com.bookloop.model.User;
 import org.hibernate.Hibernate;
 import org.hibernate.SessionFactory;
 
@@ -22,8 +23,10 @@ public final class ExchangeService {
     }
 
     public Exchange getExchangeById(int exchangeId) {
+        User current = auth.getCurrentUser();
         return factory.fromTransaction(session -> {
             Exchange exchange = exchangeDao.getById(session, exchangeId);
+            TradeService.requireParticipantOrAdmin(current, exchange.getProposal());
             initializeExchange(exchange);
             return exchange;
         });
@@ -45,8 +48,10 @@ public final class ExchangeService {
     }
 
     public Optional<Exchange> getExchangeByProposal(int proposalId) {
+        User current = auth.getCurrentUser();
         return factory.fromTransaction(session -> {
             Optional<Exchange> opt = exchangeDao.findByProposal(session, proposalId);
+            opt.ifPresent(e -> TradeService.requireParticipantOrAdmin(current, e.getProposal()));
             opt.ifPresent(ExchangeService::initializeExchange);
             return opt;
         });
