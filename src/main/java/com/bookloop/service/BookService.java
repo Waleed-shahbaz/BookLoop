@@ -156,7 +156,7 @@ public final class BookService {
         try {
             Book book = getBookById(bookId);
             return !book.isDeleted() && book.getStatus() == BookStatus.AVAILABLE;
-        } catch (NoSuchElementException absent) {
+        } catch (NoSuchElementException | SecurityException absent) {
             return false;
         }
     }
