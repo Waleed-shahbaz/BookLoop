@@ -15,7 +15,9 @@ import com.bookloop.model.Meetup;
 import com.bookloop.model.MeetupStatus;
 import com.bookloop.model.Member;
 import com.bookloop.model.TradeProposal;
+import com.bookloop.model.User;
 import org.hibernate.Hibernate;
+import org.hibernate.Session;
 import org.hibernate.SessionFactory;
 
 public final class MeetupService {
@@ -32,49 +34,56 @@ public final class MeetupService {
     }
 
     public Meetup proposeMeetup(int exchangeId, int actorId, String location, LocalDateTime meetTimeUtc) {
+        validateInput(location, meetTimeUtc);
+
+        return factory.fromTransaction(session -> {
+            Member actor = auth.requireMember(session, actorId, false);
+            Exchange exchange = exchangeDao.getByIdForUpdate(session, exchangeId);
+            return propose(session, exchange, actor, location, meetTimeUtc);
+        });
+    }
+
+    private static void validateInput(String location, LocalDateTime meetTimeUtc) {
         Objects.requireNonNull(location, "Location is required");
         if (location.strip().isEmpty() || location.strip().length() > 150) {
             throw new IllegalArgumentException("Location must be non-blank and at most 150 characters");
         }
         Objects.requireNonNull(meetTimeUtc, "Meetup time is required");
+    }
 
-        return factory.fromTransaction(session -> {
-            Member actor = auth.requireMember(session, actorId, false);
-            Exchange exchange = exchangeDao.getById(session, exchangeId);
+    /** Shared by propose and counter; the caller holds the exchange row lock inside its transaction. */
+    private Meetup propose(Session session, Exchange exchange, Member actor, String location, LocalDateTime meetTimeUtc) {
+        if (exchange.getStatus() != ExchangeStatus.ACTIVE) {
+            throw new IllegalStateException("Meetups can only be proposed for active exchanges");
+        }
+        if (exchange.isOwnerConfirmed() || exchange.isSeekerConfirmed()) {
+            throw new IllegalStateException("Cannot reschedule or propose meetup after handover confirmation");
+        }
 
-            if (exchange.getStatus() != ExchangeStatus.ACTIVE) {
-                throw new IllegalStateException("Meetups can only be proposed for active exchanges");
+        TradeProposal proposal = exchange.getProposal();
+        int actorId = actor.getUserId();
+        if (actorId != proposal.getSeeker().getUserId() && actorId != proposal.getOriginalOwner().getUserId()) {
+            throw new SecurityException("Only exchange participants can propose a meetup");
+        }
+
+        LocalDateTime nowUtc = LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
+        if (!meetTimeUtc.isAfter(nowUtc)) {
+            throw new IllegalArgumentException("Meetup time must be in the future");
+        }
+
+        // Supersede any pending meetup proposals for this exchange
+        for (Meetup m : meetupDao.findByExchange(session, exchange.getExchangeId())) {
+            if (m.getStatus() == MeetupStatus.PENDING) {
+                m.setStatus(MeetupStatus.SUPERSEDED);
             }
-            if (exchange.isOwnerConfirmed() || exchange.isSeekerConfirmed()) {
-                throw new IllegalStateException("Cannot reschedule or propose meetup after handover confirmation");
-            }
+        }
+        session.flush();
 
-            TradeProposal proposal = exchange.getProposal();
-            int seekerId = proposal.getSeeker().getUserId();
-            int ownerId = proposal.getOriginalOwner().getUserId();
-            if (actorId != seekerId && actorId != ownerId) {
-                throw new SecurityException("Only exchange participants can propose a meetup");
-            }
+        Meetup meetup = new Meetup(exchange, actor, location.strip(), meetTimeUtc);
+        meetupDao.insert(session, meetup);
 
-            LocalDateTime nowUtc = LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
-            if (!meetTimeUtc.isAfter(nowUtc)) {
-                throw new IllegalArgumentException("Meetup time must be in the future");
-            }
-
-            // Supersede any pending meetup proposals for this exchange
-            List<Meetup> existingMeetups = meetupDao.findByExchange(session, exchangeId);
-            for (Meetup m : existingMeetups) {
-                if (m.getStatus() == MeetupStatus.PENDING) {
-                    m.setStatus(MeetupStatus.SUPERSEDED);
-                }
-            }
-
-            Meetup meetup = new Meetup(exchange, actor, location.strip(), meetTimeUtc);
-            meetupDao.insert(session, meetup);
-
-            initializeMeetup(meetup);
-            return meetup;
-        });
+        initializeMeetup(meetup);
+        return meetup;
     }
 
     public Meetup respondToMeetup(int meetupId, int actorId, MeetupStatus response) {
@@ -84,7 +93,7 @@ public final class MeetupService {
 
         return factory.fromTransaction(session -> {
             auth.requireMember(session, actorId, false);
-            Meetup meetup = meetupDao.getById(session, meetupId);
+            Meetup meetup = lockedMeetup(session, meetupId);
             Exchange exchange = meetup.getExchange();
 
             if (exchange.getStatus() != ExchangeStatus.ACTIVE) {
@@ -127,10 +136,17 @@ public final class MeetupService {
     }
 
     public Meetup counterPropose(int existingMeetupId, int actorId, String location, LocalDateTime meetTimeUtc) {
-        return factory.fromTransaction(session -> {
-            auth.requireMember(session, actorId, false);
-            Meetup existing = meetupDao.getById(session, existingMeetupId);
+        validateInput(location, meetTimeUtc);
 
+        return factory.fromTransaction(session -> {
+            Member actor = auth.requireMember(session, actorId, false);
+            Meetup existing = lockedMeetup(session, existingMeetupId);
+            Exchange exchange = existing.getExchange();
+            TradeProposal proposal = exchange.getProposal();
+
+            if (actorId != proposal.getSeeker().getUserId() && actorId != proposal.getOriginalOwner().getUserId()) {
+                throw new SecurityException("Only exchange participants can counter-propose a meetup");
+            }
             if (existing.getStatus() != MeetupStatus.PENDING) {
                 throw new IllegalStateException("Can only counter-propose for a pending meetup");
             }
@@ -138,15 +154,23 @@ public final class MeetupService {
                 throw new SecurityException("You cannot counter-propose your own suggestion");
             }
 
-            existing.setStatus(MeetupStatus.SUPERSEDED);
-            session.flush();
-
-            return proposeMeetup(existing.getExchange().getExchangeId(), actorId, location, meetTimeUtc);
+            // propose() validates ACTIVE/unconfirmed/future time and supersedes the pending meetup
+            return propose(session, exchange, actor, location, meetTimeUtc);
         });
     }
 
+    /** Locks the meetup's exchange row (serializes with handover confirmation), then reloads the meetup. */
+    private Meetup lockedMeetup(Session session, int meetupId) {
+        Meetup meetup = meetupDao.getById(session, meetupId);
+        exchangeDao.getByIdForUpdate(session, meetup.getExchange().getExchangeId());
+        session.refresh(meetup);
+        return meetup;
+    }
+
     public Optional<Meetup> getAcceptedMeetup(int exchangeId) {
+        User current = auth.getCurrentUser();
         return factory.fromTransaction(session -> {
+            requireReadAccess(session, current, exchangeId);
             Optional<Meetup> opt = meetupDao.findAccepted(session, exchangeId);
             opt.ifPresent(MeetupService::initializeMeetup);
             return opt;
@@ -154,7 +178,9 @@ public final class MeetupService {
     }
 
     public List<Meetup> getMeetupsByExchange(int exchangeId) {
+        User current = auth.getCurrentUser();
         return factory.fromTransaction(session -> {
+            requireReadAccess(session, current, exchangeId);
             List<Meetup> meetups = meetupDao.findByExchange(session, exchangeId);
             for (Meetup m : meetups) {
                 initializeMeetup(m);
@@ -165,6 +191,10 @@ public final class MeetupService {
 
     public Optional<LocalDateTime> getMeetupDeadline(int exchangeId) {
         return getAcceptedMeetup(exchangeId).map(m -> m.getMeetTime().plusHours(24));
+    }
+
+    private void requireReadAccess(Session session, User current, int exchangeId) {
+        TradeService.requireParticipantOrAdmin(current, exchangeDao.getById(session, exchangeId).getProposal());
     }
 
     private static void initializeMeetup(Meetup meetup) {

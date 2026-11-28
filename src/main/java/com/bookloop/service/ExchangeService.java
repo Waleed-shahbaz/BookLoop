@@ -22,6 +22,7 @@ import com.bookloop.model.ExchangeStatus;
 import com.bookloop.model.Meetup;
 import com.bookloop.model.Member;
 import com.bookloop.model.TradeProposal;
+import com.bookloop.model.User;
 import com.bookloop.model.Visibility;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -49,8 +50,10 @@ public final class ExchangeService {
     }
 
     public Exchange getExchangeById(int exchangeId) {
+        User current = auth.getCurrentUser();
         return factory.fromTransaction(session -> {
             Exchange exchange = exchangeDao.getById(session, exchangeId);
+            TradeService.requireParticipantOrAdmin(current, exchange.getProposal());
             initializeExchange(exchange);
             return exchange;
         });
@@ -72,8 +75,10 @@ public final class ExchangeService {
     }
 
     public Optional<Exchange> getExchangeByProposal(int proposalId) {
+        User current = auth.getCurrentUser();
         return factory.fromTransaction(session -> {
             Optional<Exchange> opt = exchangeDao.findByProposal(session, proposalId);
+            opt.ifPresent(e -> TradeService.requireParticipantOrAdmin(current, e.getProposal()));
             opt.ifPresent(ExchangeService::initializeExchange);
             return opt;
         });

@@ -75,7 +75,7 @@ public final class SnapshotExporter {
                 s.get("originalOwner").get("name").asText(),
                 s.get("requestedBook").get("title").asText(),
                 s.get("requestedBook").get("pointValue").asText(),
-                String.join("; ", titles),
+                String.join("; ", titles.stream().sorted().toList()),
                 String.valueOf(offeredPoints),
                 String.valueOf(e.getSettlementAmount()))
                 .stream().map(SnapshotExporter::csv).collect(Collectors.joining(","));

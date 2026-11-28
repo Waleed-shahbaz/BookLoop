@@ -417,6 +417,43 @@ class TradeServiceTest {
         assertEquals(msg2.getMessageId(), newMessages.get(0).getMessageId());
     }
 
+    @Test
+    void privateReadsRequireParticipantAndCounterProposeValidates() {
+        Actor owner = createActor("alice", campusA, true, false, 100);
+        Actor seeker = createActor("bob", campusA, true, false, 100);
+        Actor outsider = createActor("charlie", campusB, true, false, 100);
+
+        Book requested = createBook(owner, "Book A", 50, Condition.GOOD, Visibility.PUBLIC);
+        Book offered = createBook(seeker, "Book B", 50, Condition.GOOD, Visibility.PUBLIC);
+        TradeProposal proposal = seeker.trades().createProposal(seeker.id(), requested.getBookId(), List.of(offered.getBookId()));
+        Exchange exchange = owner.trades().acceptProposal(proposal.getProposalId(), owner.id());
+        int pid = proposal.getProposalId();
+        int eid = exchange.getExchangeId();
+
+        LocalDateTime t1 = LocalDateTime.now(ZoneOffset.UTC).plusDays(2);
+        Meetup m1 = seeker.meetups().proposeMeetup(eid, seeker.id(), "Library", t1);
+
+        assertThrows(SecurityException.class, () -> outsider.trades().getProposalById(pid));
+        assertThrows(SecurityException.class, () -> outsider.trades().getOfferedBooks(pid));
+        assertThrows(SecurityException.class, () -> outsider.trades().getSpendableBalance(owner.id()));
+        assertThrows(SecurityException.class, () -> outsider.exchanges().getExchangeById(eid));
+        assertThrows(SecurityException.class, () -> outsider.exchanges().getExchangeByProposal(pid));
+        assertThrows(SecurityException.class, () -> outsider.meetups().getAcceptedMeetup(eid));
+        assertThrows(SecurityException.class, () -> outsider.meetups().getMeetupsByExchange(eid));
+        assertThrows(SecurityException.class, () -> outsider.meetups().getMeetupDeadline(eid));
+        assertEquals(1, owner.meetups().getMeetupsByExchange(eid).size());
+
+        // Counter validation: outsider and proposer rejected, past time rejected, valid counter supersedes
+        assertThrows(SecurityException.class, () -> outsider.meetups().counterPropose(m1.getMeetupId(), outsider.id(), "Cafe", t1));
+        assertThrows(SecurityException.class, () -> seeker.meetups().counterPropose(m1.getMeetupId(), seeker.id(), "Cafe", t1));
+        assertThrows(IllegalArgumentException.class, () ->
+                owner.meetups().counterPropose(m1.getMeetupId(), owner.id(), "Cafe", LocalDateTime.now(ZoneOffset.UTC).minusDays(1)));
+        Meetup m2 = owner.meetups().counterPropose(m1.getMeetupId(), owner.id(), "Cafe", t1.plusDays(1));
+        assertEquals(MeetupStatus.PENDING, m2.getStatus());
+        assertEquals(MeetupStatus.SUPERSEDED, seeker.meetups().getMeetupsByExchange(eid).stream()
+                .filter(m -> m.getMeetupId() == m1.getMeetupId()).findFirst().orElseThrow().getStatus());
+    }
+
     // Helper utilities
     private Actor createActor(String name, University university, boolean verified, boolean suspended, int points) {
         Member member = database.fromTransaction(session -> {
